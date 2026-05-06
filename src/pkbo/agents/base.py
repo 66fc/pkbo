@@ -1,7 +1,7 @@
-"""Base agent class with Anthropic client wrapper.
+"""Base agent class with OpenAI-compatible client wrapper.
 
 All AI agents inherit from this class. It provides:
-- Common Anthropic client initialization
+- Common OpenAI-compatible client initialization (supports DeepSeek, OpenAI, etc.)
 - Rate limit handling with exponential backoff
 - Structured JSON output parsing with validation
 - Token usage logging
@@ -13,7 +13,7 @@ import time
 from abc import ABC, abstractmethod
 from typing import Any, Optional, Type, TypeVar
 
-import anthropic
+from openai import OpenAI, APIError, RateLimitError as OARateLimitError
 
 from pkbo.core.entry import KnowledgeEntry
 from pkbo.utils.hashing import estimate_tokens
@@ -24,6 +24,9 @@ T = TypeVar("T")
 
 MAX_RETRIES = 3
 BASE_DELAY = 2.0
+
+# Default base URL for DeepSeek API (OpenAI-compatible)
+DEFAULT_BASE_URL = "https://api.deepseek.com/v1"
 
 
 class AgentError(Exception):
@@ -46,11 +49,12 @@ class BaseAgent(ABC):
     def __init__(
         self,
         api_key: str,
-        model: str = "claude-sonnet-4-6",
+        model: str = "deepseek-chat",
         max_tokens: int = 4096,
         temperature: float = 0.3,
+        base_url: str = DEFAULT_BASE_URL,
     ):
-        self.client = anthropic.Anthropic(api_key=api_key)
+        self.client = OpenAI(api_key=api_key, base_url=base_url)
         self.model = model
         self.max_tokens = max_tokens
         self.temperature = temperature
@@ -65,39 +69,39 @@ class BaseAgent(ABC):
         user_content: str,
         response_schema: Optional[Type[T]] = None,
     ) -> str:
-        """Send a request to Claude with retry logic.
+        """Send a request to the LLM with retry logic.
 
         Args:
-            system_prompt: The system prompt for Claude.
+            system_prompt: The system prompt.
             user_content: The user message content.
             response_schema: Optional pydantic model to validate JSON response.
 
         Returns:
-            The text response from Claude.
+            The text response from the model.
 
         Raises:
             RateLimitError: If rate limit is hit and retries exhausted.
             ParseError: If response_schema is provided and response fails validation.
         """
-        last_error = None
-
         for attempt in range(MAX_RETRIES):
             try:
-                response = self.client.messages.create(
+                response = self.client.chat.completions.create(
                     model=self.model,
                     max_tokens=self.max_tokens,
                     temperature=self.temperature,
-                    system=system_prompt,
-                    messages=[{"role": "user", "content": user_content}],
+                    messages=[
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": user_content},
+                    ],
                 )
 
-                text = response.content[0].text
+                text = response.choices[0].message.content or ""
 
                 logger.debug(
-                    "Claude API call: model=%s input_tokens=%d output_tokens=%d",
-                    response.model,
-                    response.usage.input_tokens,
-                    response.usage.output_tokens,
+                    "API call: model=%s prompt_tokens=%d completion_tokens=%d",
+                    self.model,
+                    response.usage.prompt_tokens,
+                    response.usage.completion_tokens,
                 )
 
                 # Validate JSON if schema provided
@@ -106,8 +110,7 @@ class BaseAgent(ABC):
 
                 return text
 
-            except anthropic.RateLimitError as e:
-                last_error = e
+            except OARateLimitError as e:
                 delay = BASE_DELAY ** (attempt + 1)
                 logger.warning(
                     "Rate limited (attempt %d/%d), waiting %.1fs",
@@ -115,15 +118,17 @@ class BaseAgent(ABC):
                 )
                 if attempt < MAX_RETRIES - 1:
                     time.sleep(delay)
+                else:
+                    raise RateLimitError(f"Rate limit exceeded after {MAX_RETRIES} retries") from e
 
-            except anthropic.APIError as e:
+            except APIError as e:
                 logger.error("API error: %s", e)
-                raise AgentError(f"Claude API error: {e}") from e
+                raise AgentError(f"API error: {e}") from e
 
         raise RateLimitError(f"Rate limit exceeded after {MAX_RETRIES} retries")
 
     def _validate_json_response(self, text: str, schema: Type[T]) -> T:
-        """Parse and validate JSON from Claude's response."""
+        """Parse and validate JSON from the response."""
         json_text = self._extract_json(text)
 
         try:
@@ -134,14 +139,14 @@ class BaseAgent(ABC):
         except json.JSONDecodeError as e:
             logger.warning("Failed to parse JSON response: %s", e)
             logger.debug("Raw response: %s", text[:500])
-            raise ParseError(f"Invalid JSON in Claude response: {e}") from e
+            raise ParseError(f"Invalid JSON in response: {e}") from e
         except Exception as e:
             logger.warning("Schema validation failed: %s", e)
             raise ParseError(f"Response validation error: {e}") from e
 
     @staticmethod
     def _extract_json(text: str) -> str:
-        """Extract JSON string from Claude's response, handling markdown code blocks."""
+        """Extract JSON string from response, handling markdown code blocks."""
         import re
 
         text = text.strip()

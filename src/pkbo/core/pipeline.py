@@ -51,6 +51,36 @@ class PipelineContext:
         """Get the vector store, if attached."""
         return self.store
 
+    def get_pending_entries(
+        self,
+        entries: list[KnowledgeEntry],
+        enabled_stages: list[str],
+        full: bool = False,
+    ) -> list[KnowledgeEntry]:
+        """Filter entries to only those needing processing.
+
+        Incremental mode: skip entries where hash matches and all stages completed.
+        Full mode: return all entries.
+        """
+        if full:
+            return entries
+
+        pending = []
+        for entry in entries:
+            pending_stages = self.state.needs_processing(
+                str(entry.relative_path),
+                entry.content_hash,
+                enabled_stages,
+            )
+            if pending_stages:
+                pending.append(entry)
+
+        skipped = len(entries) - len(pending)
+        if skipped > 0:
+            self.logger.info("Incremental: skipping %d unchanged entries", skipped)
+
+        return pending
+
 
 class Pipeline:
     """Executes a sequence of PipelineStage objects on knowledge base entries.
