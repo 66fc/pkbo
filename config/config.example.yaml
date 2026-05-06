@@ -1,0 +1,33 @@
+# PKBO Configuration
+# Copy this file to ~/.pkbo/config.yaml and modify as needed.
+
+kb_path: "~/Documents/MyKnowledgeBase"
+
+anthropic_api_key: "${ANTHROPIC_API_KEY}"
+anthropic_model: "claude-sonnet-4-20250514"
+
+embedding:
+  backend: "local"
+  model: "all-MiniLM-L6-v2"
+
+pipeline:
+  incremental: true
+  classify: true
+  embed: true
+  summarize: true
+  link: true
+  dedup: true
+  dedup_similarity_threshold: 0.92
+  summary_token_threshold: 500
+
+schedule:
+  - cron: "0 2 * * *"
+    job: "full_organization"
+  - cron: "*/30 * * * *"
+    job: "classify_incoming"
+
+merge_report_path: "./merge_report.json"
+
+logging:
+  level: "INFO"
+  json_file: null

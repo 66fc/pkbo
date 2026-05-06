@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "allow": [
+      "PowerShell(python --version 2>&1)",
+      "PowerShell(pip list 2>&1)",
+      "PowerShell(pip install -e . 2>&1)",
+      "PowerShell(pip install anthropic click rich pyyaml pydantic pydantic-settings python-frontmatter scikit-learn numpy tiktoken croniter apscheduler watchdog httpx python-dateutil 2>&1)",
+      "PowerShell(pip install anthropic click rich pyyaml pydantic pydantic-settings python-frontmatter python-dateutil httpx 2>&1)",
+      "PowerShell(pip install numpy scikit-learn 2>&1)",
+      "PowerShell(pip install --only-binary=:all: numpy scikit-learn 2>&1)",
+      "PowerShell(pip install --only-binary=:all: tiktoken apscheduler watchdog croniter 2>&1)",
+      "PowerShell(pip install --only-binary=:all: apscheduler 2>&1)",
+      "PowerShell(pip install --only-binary=:all: watchdog 2>&1)",
+      "PowerShell(pip install --only-binary=:all: croniter 2>&1)",
+      "PowerShell(pip install apscheduler watchdog croniter 2>&1)"
+    ]
+  }
+}

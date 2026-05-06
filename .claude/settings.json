@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": [
+      "PowerShell($env:ANTHROPIC_API_KEY = \"test-key\"; pkbo --kb-path \"$env:USERPROFILE\\\\Desktop\\\\test-kb\" init \"$env:USERPROFILE\\\\Desktop\\\\test-kb\")"
+    ]
+  }
+}
